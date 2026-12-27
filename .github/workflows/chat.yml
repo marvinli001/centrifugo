@@ -1,0 +1,57 @@
+name: Chat
+on:
+  push:
+    branches: [wordpress]
+    tags: ['wp-v*']
+  pull_request:
+    branches: [wordpress]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ephemeral
+          POSTGRES_DB: testchat
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: gofmt -w internal/wpchat main.go && git diff > /tmp/format.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gofmt
+          path: /tmp/format.patch
+          retention-days: 1
+      - run: go test -v ./internal/wpchat
+        env:
+          CHAT_TEST_DATABASE: postgres://postgres:ephemeral@localhost/testchat?sslmode=disable
+      - run: CGO_ENABLED=0 go build -trimpath -o /tmp/centrifugo .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: centrifugo-linux-amd64
+          path: /tmp/centrifugo
+          retention-days: 3
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/wp-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: centrifugo-linux-amd64
+      - run: |
+          chmod +x centrifugo
+          tar -czf centrifugo-linux-amd64.tar.gz centrifugo
+          gh release create "$GITHUB_REF_NAME" centrifugo-linux-amd64.tar.gz --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes 'Run centrifugo wp-chat with WP_ORIGIN, WP_CHAT_SECRET and DATABASE_URL.'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

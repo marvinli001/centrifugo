@@ -14,12 +14,22 @@
 package main
 
 import (
+	"log"
+	"os"
+
+	"github.com/centrifugal/centrifugo/v6/internal/wpchat"
 	"github.com/centrifugal/centrifugo/v6/internal/app"
 	"github.com/centrifugal/centrifugo/v6/internal/cli"
 )
 
 //go:generate internal/gen/api/generate.sh
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "wp-chat" {
+		if err := wpchat.Run(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	root := app.Centrifugo(app.Options{})
 	// Register helper CLI.
 	// See `centrifugo -h` and https://centrifugal.dev/docs/server/console_commands.
