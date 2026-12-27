@@ -24,16 +24,21 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: gofmt -w internal/wpchat main.go && git diff > /tmp/format.patch
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gofmt
-          path: /tmp/format.patch
-          retention-days: 1
+      - run: test -z "$(gofmt -l internal/wpchat main.go)"
+      - run: go vet ./internal/wpchat
       - run: go test -v ./internal/wpchat
         env:
           CHAT_TEST_DATABASE: postgres://postgres:ephemeral@localhost/testchat?sslmode=disable
       - run: CGO_ENABLED=0 go build -trimpath -o /tmp/centrifugo .
+      - name: Verify container startup
+        run: |
+          mkdir -p /tmp/chat-image
+          cp /tmp/centrifugo /tmp/chat-image
+          sed -n '/^FROM gcr/,$p' Dockerfile.chat | sed 's#--from=build /bin/server#centrifugo#' > /tmp/chat-image/Dockerfile
+          docker build -t chat-check /tmp/chat-image
+          docker run -d --network host --name chat-check -e WP_ORIGIN=https://example.org -e WP_CHAT_SECRET="$(openssl rand -hex 32)" -e DATABASE_URL=postgres://postgres:ephemeral@127.0.0.1/testchat?sslmode=disable chat-check
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://localhost:8000/health || (docker logs chat-check && exit 1)
+          docker stop chat-check
       - uses: actions/upload-artifact@v4
         with:
           name: centrifugo-linux-amd64

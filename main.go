@@ -17,9 +17,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/centrifugal/centrifugo/v6/internal/wpchat"
 	"github.com/centrifugal/centrifugo/v6/internal/app"
 	"github.com/centrifugal/centrifugo/v6/internal/cli"
+	"github.com/centrifugal/centrifugo/v6/internal/wpchat"
 )
 
 //go:generate internal/gen/api/generate.sh

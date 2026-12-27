@@ -40,7 +40,7 @@ func TestRoom(t *testing.T) {
 	token := func(uid string, ttl int, aud string) string {
 		now := time.Now().Unix()
 		value, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-			"iss": s.origin, "aud": aud, "iat": now, "exp": now+int64(ttl), "sub": uid, "name": "会员", "admin": uid=="1",
+			"iss": s.origin, "aud": aud, "iat": now, "exp": now + int64(ttl), "sub": uid, "name": "会员", "admin": uid == "1",
 		}).SignedString(s.key)
 		if err != nil {
 			t.Fatal(err)
@@ -48,6 +48,9 @@ func TestRoom(t *testing.T) {
 		return value
 	}
 	member, admin := token("2", 120, "wp-chat"), token("1", 120, "wp-chat")
+	site := httptest.NewServer(handler)
+	defer site.Close()
+	checkSocket(t, site, s.origin, member)
 	call := func(auth, path, body string, want int) result {
 		t.Helper()
 		method := "POST"

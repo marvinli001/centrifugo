@@ -82,9 +82,9 @@ func (s *server) routes() http.Handler {
 			return centrifuge.ConnectReply{}, err
 		}
 		return centrifuge.ConnectReply{
-			Credentials: &centrifuge.Credentials{UserID: id.Subject, ExpireAt: id.ExpiresAt.Unix()},
+			Credentials:       &centrifuge.Credentials{UserID: id.Subject, ExpireAt: id.ExpiresAt.Unix()},
 			ClientSideRefresh: true,
-			Subscriptions: map[string]centrifuge.SubscribeOptions{room: {}},
+			Subscriptions:     map[string]centrifuge.SubscribeOptions{room: {}},
 		}, nil
 	})
 	s.node.OnConnect(func(c *centrifuge.Client) {
@@ -100,7 +100,7 @@ func (s *server) routes() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /connection/websocket", centrifuge.NewWebsocketHandler(s.node, centrifuge.WebsocketConfig{
-		CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == s.origin },
+		CheckOrigin:      func(r *http.Request) bool { return r.Header.Get("Origin") == s.origin },
 		MessageSizeLimit: 8192,
 	}))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -154,12 +154,12 @@ func Run() error {
 	if _, err := db.Exec(ctx, schema); err != nil {
 		return fmt.Errorf("initialize chat: %w", err)
 	}
-	node, err := centrifuge.New(centrifuge.Config{UserConnectionLimit: 8, ClientExpiredCloseDelay: 5*time.Second})
+	node, err := centrifuge.New(centrifuge.Config{UserConnectionLimit: 8, ClientExpiredCloseDelay: 5 * time.Second})
 	if err != nil {
 		return err
 	}
 	s := &server{origin: origin, key: []byte(key), db: db, node: node}
-	httpd := &http.Server{Addr: ":8000", Handler: s.routes(), ReadHeaderTimeout: 5*time.Second, ReadTimeout: 15*time.Second, IdleTimeout: time.Minute}
+	httpd := &http.Server{Addr: ":8000", Handler: s.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: time.Minute}
 	if err := node.Run(); err != nil {
 		return err
 	}

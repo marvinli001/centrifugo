@@ -59,7 +59,7 @@ func (s *server) action(r *http.Request, id *identity) (result, error) {
 		args = []any{input.ID}
 		event["removed"] = input.ID
 	case "pin":
-		query = "UPDATE chat_room SET pin=$1 WHERE EXISTS (SELECT 1 FROM chat_messages WHERE id=$1 AND "+recent+")"
+		query = "UPDATE chat_room SET pin=$1 WHERE EXISTS (SELECT 1 FROM chat_messages WHERE id=$1 AND " + recent + ")"
 		args = []any{input.ID}
 	case "unpin":
 		query = "UPDATE chat_room SET pin=NULL"
