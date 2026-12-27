@@ -28,3 +28,18 @@ CREATE TABLE IF NOT EXISTS chat_reports (
     reporter text NOT NULL,
     PRIMARY KEY (message, reporter)
 );
+
+ALTER TABLE chat_room ADD COLUMN IF NOT EXISTS daily_limit integer NOT NULL DEFAULT 0 CHECK (daily_limit >= 0);
+ALTER TABLE chat_users ADD COLUMN IF NOT EXISTS daily_limit integer CHECK (daily_limit >= 0);
+ALTER TABLE chat_users ADD COLUMN IF NOT EXISTS daily_sent integer;
+
+-- Initialize existing accounts once. Revoking a message must never replenish its sender's allowance.
+WITH today AS (
+    SELECT uid, count(*)::integer AS sent
+    FROM chat_messages
+    WHERE sent >= date_trunc('day', now(), 'Asia/Shanghai')
+    GROUP BY uid
+)
+UPDATE chat_users u SET daily_sent = coalesce((SELECT sent FROM today WHERE uid = u.uid), 0)
+WHERE daily_sent IS NULL;
+ALTER TABLE chat_users ALTER COLUMN daily_sent SET DEFAULT 0, ALTER COLUMN daily_sent SET NOT NULL;

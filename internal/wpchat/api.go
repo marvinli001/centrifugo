@@ -129,12 +129,17 @@ func (s *server) history(r *http.Request, id *identity) (result, error) {
 		return nil, err
 	}
 	var locked, muted bool
-	err = s.db.QueryRow(ctx, "SELECT locked, EXISTS(SELECT 1 FROM chat_users WHERE uid=$1 AND muted_until>now()) FROM chat_room", id.Subject).Scan(&locked, &muted)
+	var quota allowance
+	err = s.db.QueryRow(ctx, `SELECT locked, coalesce(muted_until>now(),false),
+		coalesce(u.daily_limit,r.daily_limit), `+usedToday+`,
+		ceil(extract(epoch FROM (`+dayStart+` + interval '24 hours' - now())))::int
+		FROM chat_room r LEFT JOIN chat_users u ON u.uid=$1`, id.Subject).
+		Scan(&locked, &muted, &quota.Limit, &quota.Used, &quota.ResetIn)
 	if err != nil {
 		return nil, err
 	}
 	pin, err := s.messages(ctx, "id=(SELECT pin FROM chat_room)")
-	return result{"messages": list, "locked": locked, "muted": muted, "pins": pin}, err
+	return result{"messages": list, "locked": locked, "muted": muted, "pins": pin, "quota": quota}, err
 }
 
 func (s *server) publish(event result) {
@@ -182,7 +187,8 @@ func (s *server) send(r *http.Request, id *identity) (result, error) {
 	}
 	defer tx.Rollback(ctx)
 	var locked bool
-	if err = tx.QueryRow(ctx, "SELECT locked FROM chat_room").Scan(&locked); err != nil {
+	var limit int
+	if err = tx.QueryRow(ctx, "SELECT locked,daily_limit FROM chat_room FOR SHARE").Scan(&locked, &limit); err != nil {
 		return nil, err
 	}
 	if locked && !id.Admin {
@@ -193,15 +199,20 @@ func (s *server) send(r *http.Request, id *identity) (result, error) {
 		gap = 10
 	}
 	var muted, limited bool
+	var used int
 	err = tx.QueryRow(ctx, `INSERT INTO chat_users(uid,name) VALUES ($1,$2)
 		ON CONFLICT(uid) DO UPDATE SET name=EXCLUDED.name
 		RETURNING banned OR blocked OR coalesce(muted_until>now(),false),
-		coalesce(last_sent > now()-make_interval(secs=>$3),false)`, id.Subject, id.Name, gap).Scan(&muted, &limited)
+		coalesce(last_sent > now()-make_interval(secs=>$3),false),
+		coalesce(daily_limit,$4), `+usedToday, id.Subject, id.Name, gap, limit).Scan(&muted, &limited, &limit, &used)
 	if err != nil {
 		return nil, err
 	}
 	if muted {
 		return nil, problem{403, "muted"}
+	}
+	if limit > 0 && used >= limit {
+		return nil, problem{429, "daily_limit"}
 	}
 	if limited {
 		return nil, problem{429, "slow"}
@@ -217,7 +228,7 @@ func (s *server) send(r *http.Request, id *identity) (result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE chat_users SET last_sent=now() WHERE uid=$1", id.Subject); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE chat_users SET last_sent=now(),daily_sent=$2 WHERE uid=$1", id.Subject, used+1); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

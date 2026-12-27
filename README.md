@@ -42,3 +42,7 @@ This mode starts a dedicated Centrifuge node using the same realtime engine as t
 ## Verify
 
 With Go matching go.mod and a **fresh throwaway PostgreSQL database**, set CHAT_TEST_DATABASE to its connection URI. Run `go test -v ./internal/wpchat` and `go build .`. Integration tests create persistent rows in that disposable database. The paired plugin repository runs WordPress browser integration tests.
+
+### Daily message limits
+
+Administrators set a per-account default and UID exceptions in the WordPress room. Zero is unlimited, including an explicit zero override. Removing an override restores the room rule. The quota includes administrators. It resets at midnight in Asia/Shanghai. Only committed posts count, including emoji and replies. Deleting a message does not refund it. The first upgrade counts today's retained messages and starts with no limit. The existing flood control and bans are independent.

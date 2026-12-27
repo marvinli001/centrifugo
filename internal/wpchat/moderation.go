@@ -26,7 +26,11 @@ func (s *server) moderation(r *http.Request, id *identity) (result, error) {
 		Banned bool   `json:"banned"`
 	}
 	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[restriction])
-	return result{"reports": reports, "users": users}, err
+	if err != nil {
+		return nil, err
+	}
+	limit, overrides, err := s.limits(r)
+	return result{"reports": reports, "users": users, "dailyLimit": limit, "overrides": overrides}, err
 }
 
 func (s *server) action(r *http.Request, id *identity) (result, error) {

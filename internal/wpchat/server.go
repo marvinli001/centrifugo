@@ -112,6 +112,7 @@ func (s *server) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /v1/room", s.api(s.history, false))
 	mux.HandleFunc("POST /v1/messages", s.api(s.send, true))
+	mux.HandleFunc("POST /v1/limits", s.api(s.setLimit, true))
 	mux.HandleFunc("POST /v1/action", s.api(s.action, true))
 	mux.HandleFunc("GET /v1/moderation", s.api(s.moderation, false))
 	mux.HandleFunc("POST /v1/access", s.api(s.access, true))
